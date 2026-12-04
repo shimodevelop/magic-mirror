@@ -1,520 +1,773 @@
 <!DOCTYPE html>
-<html lang="ja">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>魔法の鏡 - Magic Mirror AI</title>
+<!-- saved from url=(0038)https://mid2prn.com/Hanau/magicmirror/ -->
+<html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  
+  <title>魔法の鏡 - Magic Mirror</title>
   <style>
     body {
-      margin: 0;
-      padding: 0;
-      background-color: #050508;
-      color: #ffffff;
-      font-family: "Georgia", "游明朝", serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      min-height: 100dvh; /* Android のアドレスバーを除いた実際の表示高さ */
-      box-sizing: border-box;
-      padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
-      /* 画面に収まらない場合でもスクロールしてボタンを押せるよう overflow は隠さない */
+        margin: 0;
+        padding: 0;
+//      background-color: #050508;
+        background-color: #333333;
+        color: #ffffff;
+        transition: background-color 1s ease-in-out;
+        font-family: "Georgia", "游明朝", serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+//      overflow: hidden;
+        overflow: auto;
     }
 
     h1 {
-      margin: 0 0 16px;
-      font-size: 1.8rem;
-      letter-spacing: 2px;
-      color: #d4af37;
-      text-shadow: 0 0 10px rgba(212, 175, 55, 0.5);
+        margin-bottom: 20px;
+        font-size: 1.8rem;
+        letter-spacing: 2px;
+        color: #d4af37;
+        text-shadow: 0 0 10px rgba(212, 175, 55, 0.5);
     }
 
-    /* 鏡のフレームデザイン */
-    .mirror-frame {
-      position: relative;
-      /* 画面の高さ・幅に合わせて縮む（最大 320×460、縦横比は固定） */
-      --mirror-h: min(460px, 45vh, 115vw);
-      flex-shrink: 0;
-      height: var(--mirror-h);
-      width: calc(var(--mirror-h) * 320 / 460);
-      border: 12px solid #3a2e1d;
-      outline: 4px solid #d4af37;
-      border-radius: 50%;
-      box-shadow: 0 0 30px rgba(212, 175, 55, 0.3), inset 0 0 20px rgba(0, 0, 0, 0.8);
-      background: radial-gradient(circle, #1a1a24 0%, #050508 100%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
+    hr {
+        width: 100%;
+        box-sizing: border-box;
+        border: 0;
+        border-top: 1px solid #888;
     }
 
-    @supports (height: 1dvh) {
-      .mirror-frame { --mirror-h: min(460px, 45dvh, 115vw); }
+    .footer-link {
+        width: 100%;
+        text-align: right;
+        box-sizing: border-box;
+        padding-right: 20px;
     }
 
-    /* 鏡に浮かぶ魔女の顔（画像）。鏡の楕円いっぱいに広げ、中央の顔が見えるように切り抜く */
+    /* 鏡の本体（枠なしの楕円。動かす前は真っ暗） */
+    .mirror-container {
+        position: relative;
+        width: min(500px, 90vw);
+        aspect-ratio: 3 / 4;
+        margin: 10px auto 0;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        border-radius: 50%;
+        overflow: hidden;
+        background-color: #000;
+        box-shadow: 0 0 30px rgba(0, 0, 0, 0.7),
+                    0 0 8px rgba(212, 175, 55, 0.3);
+    }
+
+    /* カメラ映像（鏡をおこすまでは見えない） */
+    #camera {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+
+        object-fit: cover;
+        border-radius: 50%;
+        background-color: #000;
+        z-index: 1;
+
+        transform: scaleX(-1);
+
+        opacity: 0;
+        transition: opacity 1.5s ease-in-out;
+    }
+    .mirror-container.awake #camera {
+        opacity: 1;
+    }
+
+    /* 子供の写真 */
+    .child-photo {
+        display: none;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+
+        object-fit: cover;
+        border-radius: 50%;
+        z-index: 1;
+    }
+
+    /* 魔女の顔 */
     .witch-face {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 45%;
-      opacity: 0;
-      transform: scale(1.15);
-      filter: blur(12px) brightness(0.3);
-      transition: opacity 2s ease-in-out, transform 2.5s ease-out, filter 2.5s ease-out;
+        position: relative;
+        z-index: 2;
+
+        width: 62%;
+        height: auto;
+
+        opacity: 0;
+        transform: scale(0.8);
+        transition: opacity 1.5s ease-in-out,
+                transform 1.5s ease-in-out;
+
+        filter: drop-shadow(0 0 15px #00ff88);
     }
 
-    /* 魔女が出現したとき：暗く、ぼやけた奥から浮かび上がる */
+    /* 魔女が出現したとき */
     .witch-face.active {
-      opacity: 1;
-      transform: scale(1);
-      filter: blur(0) brightness(1);
+        opacity: 0.85;
+        transform: scale(1);
     }
 
-    /* 鏡の光沢エフェクト */
+    /* 鏡の光沢（鏡をおこすまでは出さない） */
     .mirror-glass {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0) 50%);
-      pointer-events: none;
-      z-index: 1; /* 光沢を顔の画像より手前に重ねる */
+        position: absolute;
+        inset: 0;
+
+        border-radius: 50%;
+
+        background: linear-gradient(
+            135deg,
+            rgba(255,255,255,0.15) 0%,
+            rgba(255,255,255,0) 50%
+        );
+
+        pointer-events: none;
+        z-index: 3;
+
+        opacity: 0;
+        transition: opacity 1.5s ease-in-out;
+    }
+    .mirror-container.awake .mirror-glass {
+        opacity: 1;
     }
 
     /* セリフ表示エリア */
+    /* 魔女が答え終わったあとは背景を白にする */
+    body.answered {
+        background-color: #ffffff;
+    }
+    body.answered .subtitle {
+        color: #333333;
+        text-shadow: none;
+    }
+
     .subtitle {
-      margin-top: 20px;
-      font-size: 1.3rem;
-      color: #e0e0e0;
-      min-height: 3em;
-      text-align: center;
-      padding: 0 20px;
-      text-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+        margin-top: 30px;
+        font-size: 1.3rem;
+        color: #e0e0e0;
+        min-height: 3em;
+        text-align: center;
+        padding: 0 20px;
+        text-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
     }
 
     /* 音声入力ボタン */
     .btn-talk {
-      margin-top: 20px;
-      padding: 12px 30px;
-      font-size: 1rem;
-      background: linear-gradient(135deg, #4a00e0, #8e2de2);
-      color: white;
-      border: 1px solid #d4af37;
-      border-radius: 25px;
-      cursor: pointer;
-      box-shadow: 0 4px 15px rgba(142, 45, 226, 0.4);
-      transition: all 0.3s;
-    }
-
-    .btn-talk:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(142, 45, 226, 0.6);
+        margin-top: 60px;
+        padding: 12px 30px;
+        font-size: 1rem;
+        background: linear-gradient(135deg, #4a00e0, #8e2de2);
+        color: white;
+        border: 1px solid #d4af37;
+        border-radius: 25px;
+        cursor: pointer;
+        box-shadow: 0 4px 15px rgba(142, 45, 226, 0.4);
+        transition: all 0.3s;
     }
     .btn-talk:disabled {
-      opacity: 0.5;
-      cursor: default;
-      transform: none;
+        display: none;
     }
-
-    .diag {
-      margin-top: 14px;
-      max-width: 90vw;
-      font-size: 0.8rem;
-      color: #a0a0b0;
-      text-align: center;
-      min-height: 1.2em;
+    .btn-talk:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(142, 45, 226, 0.6);
     }
-
-    .meter {
-      margin-top: 12px;
-      width: 220px;
-      height: 8px;
-      border: 1px solid #555;
-      border-radius: 4px;
-      overflow: hidden;
-      visibility: hidden;
+    /* 録音ボタン */
+    .btn-record {
+        background: linear-gradient(135deg, #4a00e0, #8e2de2);
     }
-    .meter.show { visibility: visible; }
-    .meter-bar {
-      height: 100%;
-      width: 0%;
-      background: #00ffaa;
-      transition: width 0.05s linear;
+    /* 再生ボタン */
+    .btn-play {
+        background: linear-gradient(135deg, #b8860b, #f0c75e);
+        color: #1a1200;
+    }
+    /* 非表示 */
+    .hidden {
+        display: none !important;
+    }
+    /* 写真を選ぶボタン */
+    .btn-photo {
+        margin-top: 40px;
+    }
+    /* 鏡を起こすボタン */
+    .btn-start {
+        background: linear-gradient(135deg, #006d5b, #00b386);
     }
   </style>
 </head>
 <body>
+  <div class="footer-link">⇒<a href="https://mid2prn.com/Hanau/">紙芝居（動画）の一覧</a></div>
+  <br><br><br><br><br>
 
-  <h1>Magic Mirror</h1>
-
-  <div class="mirror-frame">
+  <div class="mirror-container" id="mirror">
+    <!-- カメラ映像 -->
+    <video id="camera" autoplay="" playsinline="" muted=""></video>
+    <!-- 選択した写真 -->
+    <img id="childPhoto" class="child-photo" alt="Kinderfoto">
+    <!-- 魔女 -->
+    <img src="images/witch.png" class="witch-face" id="witch">
+    <!-- 鏡の光沢 -->
     <div class="mirror-glass"></div>
-    
-    <!-- 鏡に浮かび上がる魔女の顔 -->
-    <img class="witch-face" id="witch" src="images/mirror-witch.jpg" alt="鏡に映る魔女">
   </div>
+  <br><br>
+  <div class="subtitle" id="subtitle">「鏡をおこす」ボタンを押してください</div>
 
-  <div class="subtitle" id="subtitle">「鏡よ、鏡…」と話しかけてください</div>
-  
-  <button class="btn-talk" id="talkBtn" onclick="startListening()">🎤 鏡に話しかける</button>
+  <!-- カメラ・顔判定・音声を始めるボタン（ブラウザは操作なしに音声を出せないため） -->
+  <button class="btn-talk btn-start" id="startButton" onclick="wakeMirror()">🪞 鏡をおこす</button>
+  <button class="btn-talk btn-record hidden" id="talkButton" onclick="startListening()">🎤 しつもんは、なにですか？</button>
+  <button class="btn-talk btn-play hidden" id="speakButton" onclick="readAnswer()">🔊 こたえをいいますよ！</button>
 
-  <div class="meter" id="meter"><div class="meter-bar" id="meterBar"></div></div>
-  <div class="diag" id="diag"></div>
+  <!-- 写真を選ぶ（鏡の下、ほかのボタンの下に置く） -->
+  <input type="file" id="photoInput" accept="image/*" hidden="">
+  <button type="button" class="btn-photo" onclick="document.getElementById('photoInput').click()">
+      📷 写真を選ぶ
+  </button>
+
+  <br><br><br><br><br>
+  <hr><hr>
+  <address>
+    <a href="https://omokage-mirai-3.jimdosite.com/">おもラボ</a> <a href="mailto:mid2prn@gmail.com">mid2prn@gmail.com</a> 
+  </address>
+  <br><i>Copyright(C) 2026 Y.Yonemura All rights reserved.</i>
 
   <script>
+    const photoInput = document.getElementById("photoInput");
+    const childPhoto = document.getElementById("childPhoto");
+
+    photoInput.addEventListener("change", function(event) {
+        const file = event.target.files[0];
+
+        if (file) {
+            const photoURL = URL.createObjectURL(file);
+            childPhoto.src = photoURL;
+            childPhoto.style.display = "block";
+        }
+    });
+
     const witch = document.getElementById('witch');
     const subtitle = document.getElementById('subtitle');
-    const diag = document.getElementById('diag');
-    const talkBtn = document.getElementById('talkBtn');
+    let currentAnswer = "";
 
+    const camera = document.getElementById("camera");
+    async function startCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: "user"
+                },
+                audio: false
+            });
+
+            camera.srcObject = stream;
+            return true;
+
+        } catch (error) {
+            console.error("カメラ起動エラー:", error);
+            return false;
+        }
+    }
+    // カメラはページを開いたときではなく、「鏡をおこす」ボタンで起動する
+
+    // 音声認識の設定
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let recognition = null;
-    let listening = false;
-    let gotResult = false;
+    let recognition = null;      // いま使っている音声認識（使い終わったら null）
+    // フラグ
+    let allowListening = false;
+    let isListening = false;
+    let hasResult = false;
+    let waitingResponse = false; // 聞き取ったあと、回答の準備をしている間
+    let listenTimer = 0;
+    // 話しかけてから、この時間たっても結果が出なければやり直せるように戻す
+    const LISTEN_TIMEOUT_MS = 12000;
 
-    // マイク入力レベル表示（PCのみ。Android / iPhone はマイクを同時に掴めないため使わない）
-    const isAndroid = /Android/i.test(navigator.userAgent);
-    // iPadOS は Mac として名乗るため、タッチ対応かどうかでも判定する
-    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent)
-      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isMobile = isAndroid || isIOS;
-    const isWindows = /Windows/i.test(navigator.userAgent);
-    const isMac = !isIOS && /Macintosh|Mac OS X/i.test(navigator.userAgent);
-
-    // 端末ごとに案内文を切り替える（該当がなければ other を使う）
-    function byPlatform(m) {
-      if (isIOS) return m.ios ?? m.other;
-      if (isAndroid) return m.android ?? m.other;
-      if (isWindows) return m.windows ?? m.other;
-      if (isMac) return m.mac ?? m.other;
-      return m.other;
-    }
-    const meter = document.getElementById('meter');
-    const meterBar = document.getElementById('meterBar');
-    let meterStream = null;
-    let audioCtx = null;
-    let meterRaf = 0;
-    let peakLevel = 0;
-    let micLabel = '';
-
-    function startMeter(stream) {
-      meterStream = stream;
-      peakLevel = 0;
-      micLabel = (stream.getAudioTracks()[0] || {}).label || '不明';
-      try {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const src = audioCtx.createMediaStreamSource(stream);
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 1024;
-        src.connect(analyser);
-        const buf = new Float32Array(analyser.fftSize);
-        meter.classList.add('show');
-        const tick = () => {
-          analyser.getFloatTimeDomainData(buf);
-          let sum = 0;
-          for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-          const rms = Math.sqrt(sum / buf.length);
-          peakLevel = Math.max(peakLevel, rms);
-          meterBar.style.width = Math.min(100, rms * 400) + '%';
-          meterRaf = requestAnimationFrame(tick);
-        };
-        tick();
-      } catch (e) {
-        // メーターが使えなくても認識は続ける
-      }
-      diag.textContent = "使用中のマイク: " + micLabel;
+    if (!SpeechRecognition) {
+        subtitle.textContent = "お使いのブラウザは音声認識に対応していません。（iPhone / iPad は Safari、それ以外は Google Chrome推奨）";
     }
 
-    function stopMeter() {
-      cancelAnimationFrame(meterRaf);
-      meter.classList.remove('show');
-      meterBar.style.width = '0%';
-      if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
-      if (meterStream) { meterStream.getTracks().forEach(t => t.stop()); meterStream = null; }
+    function showTalkButton() {
+        document.getElementById("talkButton").classList.remove("hidden");
     }
 
-    function noSpeechAdvice() {
-      if (isMobile || !micLabel) return ERROR_MESSAGES['no-speech'];
-      if (peakLevel < 0.01) {
-        return "マイク「" + micLabel + "」からほとんど音が入っていません。マイクのミュート、音量、または別のマイクが選ばれていないか確認してください。";
-      }
-      return "マイク「" + micLabel + "」は音を拾っていますが、音声認識に届いていません。" + byPlatform({
-        windows: "Windowsの「設定 > システム > サウンド > 入力」でこのマイクを既定にして、ブラウザを再起動してください。",
-        mac: "Macの「システム設定 > サウンド > 入力」でこのマイクを選んで、ブラウザを再起動してください。",
-        other: "OSのサウンド設定でこのマイクを入力に選んで、ブラウザを再起動してください。"
-      });
-    }
-
-    // LINE のアプリ内ブラウザはマイクが使えない（NotAllowedError になる）。
-    // URL に openExternalBrowser=1 を付けると、LINE が Chrome / Safari で開き直してくれる
-    const isLineApp = /\bLine\//i.test(navigator.userAgent);
-    // その他のアプリ内ブラウザ（Instagram、Facebook、Android の WebView など）
-    const isInAppBrowser = isLineApp
-      || /FBAN|FBAV|Instagram|Twitter/i.test(navigator.userAgent)
-      || (isAndroid && /; wv\)/.test(navigator.userAgent));
-    const OPEN_IN_BROWSER = "LINE などのアプリの中で開くとマイクが使えません。" + byPlatform({
-      ios: "右上（または右下）のメニューから「Safari で開く」を選んでください。",
-      android: "右上のメニュー（︙）から「ブラウザで開く」/「Chrome で開く」を選んでください。",
-      other: "メニューから「ブラウザで開く」を選んでください。"
-    });
-    let redirectingToBrowser = false;
-    if (isLineApp) {
-      const url = new URL(location.href);
-      if (!url.searchParams.has('openExternalBrowser')) {
-        url.searchParams.set('openExternalBrowser', '1');
-        redirectingToBrowser = true;
-        location.replace(url.toString());
-      }
-    }
-
-    // 起動時の環境チェック
-    (function checkEnvironment() {
-      if (redirectingToBrowser) {
-        subtitle.textContent = "ブラウザで開き直しています…";
-        return;
-      }
-      if (isInAppBrowser) {
-        subtitle.textContent = OPEN_IN_BROWSER;
-        return;
-      }
-      if (!SpeechRecognition) {
-        subtitle.textContent = "お使いのブラウザは音声認識に対応していません。" + byPlatform({
-          ios: "Safari で開いてください（iOS 14.5 以降が必要です）。",
-          android: "Chrome で開いてください。",
-          windows: "Chrome か Edge で開いてください。",
-          mac: "Chrome、Edge、Safari のいずれかで開いてください。",
-          other: "（Windows: Chrome / Edge、Android: Chrome、iPhone: Safari を使ってください）"
-        });
-        talkBtn.disabled = true;
-        return;
-      }
-      if (location.protocol === 'file:') {
-        diag.textContent = "※ファイルを直接開いています。マイクが使えない場合は https:// のURL（GitHub Pages など）か http://localhost で開いてください。";
-      } else if (!window.isSecureContext) {
-        diag.textContent = "※ http:// ではマイクが使えません。https:// のURLで開いてください。";
-      }
-    })();
-
-    const ERROR_MESSAGES = {
-      'not-allowed': "マイクの使用が許可されていません。" + byPlatform({
-        ios: "iPhoneの「設定 > Safari > マイク」（iOS 18 以降は「設定 > アプリ > Safari > マイク」）を「確認」か「許可」にして、ページを再読み込みしてください。",
-        android: "アドレスバー左のアイコン →「権限」からマイクを「許可」にしてください。",
-        other: "アドレスバー左のアイコンからマイクを「許可」にしてください。"
-      }),
-      'service-not-allowed': "ブラウザ側で音声認識が許可されていません。" + byPlatform({
-        ios: "https:// で開いているか、Safari を使っているか、「設定 > 一般 > キーボード」で「音声入力」がオンになっているか確認してください。",
-        android: "https:// で開いているか、Chrome を使っているか確認してください。",
-        other: "https:// で開いているか、Chrome か Edge を使っているか確認してください。"
-      }),
-      'audio-capture': "マイクが見つからないか、使用できません。" + byPlatform({
-        ios: "通話中でないか確認し、Safari を一度閉じてから開き直してください。",
-        android: "通話中でないか確認し、Chrome を一度閉じてから開き直してください。",
-        other: "マイクの接続と、OSのマイク設定を確認してください。"
-      }),
-      'no-speech': "声が聞こえませんでした。マイクに近づいて、もう一度話しかけてください。",
-      'network': "音声認識サーバーに接続できません。インターネット接続を確認してください。",
-      'language-not-supported': "日本語の音声認識が使えません。" + byPlatform({
-        ios: "「設定 > 一般 > キーボード」で日本語キーボードと「音声入力」が有効か確認してください。",
-        android: "Google アプリと音声入力の言語設定を確認してください。",
-        other: "ブラウザとOSの言語設定に日本語が入っているか確認してください。"
-      }),
-      'aborted': "音声認識が中断されました。もう一度試してください。"
-    };
-
-    // マイクの権限とデバイスを先に確認する（原因を特定しやすくするため）
-    async function checkMicrophone() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return true; // 確認できない環境では音声認識側に任せる
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (isMobile) {
-          // すぐに解放する（Android / iPhone では掴んだままだと音声認識がマイクを使えない）
-          stream.getTracks().forEach(t => t.stop());
-        } else {
-          startMeter(stream);
+    // 音声認識を終わらせて、状態をすべて元に戻す。
+    // iPhone / iPad では終了の通知（onend）が来ない・遅れることがあるので、通知を待たずに戻す
+    function finishListening() {
+        clearTimeout(listenTimer);
+        isListening = false;
+        allowListening = false;
+        const r = recognition;
+        recognition = null;      // これ以降、古い音声認識から届く通知は無視する
+        if (r) {
+            try { r.abort(); } catch (e) {}
         }
-        return true;
-      } catch (e) {
-        const msg = (isInAppBrowser && (e.name === 'NotAllowedError' || e.name === 'SecurityError'))
-          ? OPEN_IN_BROWSER
-          : {
-          NotAllowedError: ERROR_MESSAGES['not-allowed'] + byPlatform({
-            windows: "（Windows の「設定 > プライバシーとセキュリティ > マイク」でブラウザへのアクセスも確認）",
-            mac: "（Mac の「システム設定 > プライバシーとセキュリティ > マイク」でブラウザへのアクセスも確認）",
-            other: ""
-          }),
-          SecurityError: ERROR_MESSAGES['not-allowed'],
-          NotFoundError: "マイクが見つかりません。" + byPlatform({
-            ios: "Safari を一度閉じてから開き直してください。",
-            android: "Chrome を一度閉じてから開き直してください。",
-            other: "マイクを接続してください。"
-          }),
-          NotReadableError: "マイクが他のアプリ（通話、Zoom、Teams など）に使われているか、OSに遮断されています。"
-          }[e.name] || ("マイクを使用できません：" + e.name);
-        subtitle.textContent = msg;
-        diag.textContent = "詳細: " + e.name + (e.message ? " / " + e.message : "");
-        return false;
-      }
     }
 
+    // iPhone / iPad / Android では、音声認識を使い回すと2回目以降に反応しなくなることがあるため、
+    // 話しかけるたびに新しく作る
     function createRecognition() {
-      const r = new SpeechRecognition();
-      r.lang = 'ja-JP';
-      r.interimResults = false;
-      r.continuous = false;
-      r.maxAlternatives = 1;
+        const r = new SpeechRecognition();
+        r.lang = 'ja-JP';
+        r.continuous = false;
+        r.interimResults = false;
+        r.maxAlternatives = 1;
 
-      r.onstart = () => {
-        listening = true;
-        gotResult = false;
-        talkBtn.disabled = true;
-        subtitle.textContent = "（聴いています…「一番美しいのは誰？」）";
-      };
+        // 音声認識開始
+        r.onstart = () => {
+            if (r !== recognition) return;   // 古い音声認識からの遅れた通知は無視
+            isListening = true;
+            subtitle.textContent = "～～～ きいてますよ ～～～";
+        };
 
-      r.onresult = (event) => {
-        const last = event.results[event.results.length - 1];
-        if (!last || !last.isFinal) return;
-        gotResult = true;
-        const text = last[0].transcript;
-        subtitle.textContent = `「${text}」`;
-        setTimeout(() => respondToUser(text), 800);
-      };
+        // 音声認識結果
+        r.onresult = (event) => {
+            if (r !== recognition) return;
+            // ボタンによる許可がなければ無視
+            if (!allowListening) return;
+            // 二重処理防止
+            if (hasResult) return;
+            hasResult = true;
+            waitingResponse = true;
 
-      r.onerror = (event) => {
-        gotResult = true; // onend で別メッセージを上書きしない
-        subtitle.textContent = event.error === 'no-speech'
-          ? noSpeechAdvice()
-          : (ERROR_MESSAGES[event.error] || "声が届きませんでした。もう一度試してください。");
-        diag.textContent = "エラー種別: " + event.error
-          + (micLabel ? " / マイク: " + micLabel + " / 最大入力: " + peakLevel.toFixed(3) : "")
-          + (event.message ? " / " + event.message : "");
-      };
+            const text = event.results[0][0].transcript;
+            subtitle.textContent = `「${text}」`;
 
-      r.onend = () => {
-        listening = false;
-        talkBtn.disabled = false;
-        if (!gotResult) {
-          subtitle.textContent = noSpeechAdvice();
+            // 音声認識を終了（終了の通知を待たない）
+            finishListening();
+
+            setTimeout(() => {
+                waitingResponse = false;
+                respondToUser(text);
+            }, 800);
+        };
+
+        // 音声認識終了（結果が出ないまま終わったとき）
+        r.onend = () => {
+            if (r !== recognition) return;
+            finishListening();
+            subtitle.textContent = "声が届きませんでした。もう一度試してください。";
+            showTalkButton();
+        };
+
+        // エラー処理
+        r.onerror = (event) => {
+            if (r !== recognition) return;
+            console.log("音声認識エラー:", event.error);
+            finishListening();
+            subtitle.textContent = "声が届きませんでした。もう一度試してください。";
+            showTalkButton();
+        };
+
+        return r;
+    }
+
+    function startListening() {
+        if (!SpeechRecognition) return;
+
+        // 鏡が顔判定であいさつ中なら、あいさつを止めて質問を優先する
+        stopMirrorTalk();
+        // 読み上げが残っていたら止める（iPhone / iPad は読み上げと音声認識を同時に使えない）
+        window.speechSynthesis.cancel();
+        // 前の音声認識が残っていたら片付ける
+        finishListening();
+
+        // 背景を元の色に戻す
+        document.body.classList.remove("answered");
+
+        // ボタン押下による認識許可
+        allowListening = true;
+        hasResult = false;
+        document.getElementById("talkButton").classList.add("hidden");
+        witch.classList.remove('active');
+        subtitle.textContent = "（マイクを準備しています…）";
+
+        recognition = createRecognition();
+        const r = recognition;
+
+        // 一定時間たっても結果が出なければ、やり直せるように戻す
+        listenTimer = setTimeout(() => {
+            if (r !== recognition || hasResult) return;
+            finishListening();
+            subtitle.textContent = "声が届きませんでした。もう一度試してください。";
+            showTalkButton();
+        }, LISTEN_TIMEOUT_MS);
+
+        try {
+            r.start();
+        } catch(error) {
+            console.log(error);
+            finishListening();
+            subtitle.textContent = "音声認識を開始できませんでした。もう一度押してください。";
+            showTalkButton();
         }
-        stopMeter();
-      };
-
-      return r;
-    }
-
-    async function startListening() {
-      if (!SpeechRecognition || listening) return;
-
-      witch.classList.remove('active');
-      // await より前（ボタンを押した直後）に呼ぶこと。iPhone ではここで解錠しないと後で喋れない
-      unlockSpeech();
-      diag.textContent = "";
-      subtitle.textContent = "（マイクを準備しています…）";
-
-      const ok = await checkMicrophone();
-      if (!ok) return;
-
-      // 毎回新しく作る（使い回すと Android Chrome で2回目以降動かないことがある）
-      if (recognition) {
-        try { recognition.abort(); } catch (e) {}
-      }
-      recognition = createRecognition();
-      try {
-        recognition.start();
-      } catch (e) {
-        stopMeter();
-        subtitle.textContent = "音声認識を開始できませんでした。もう一度押してください。";
-        diag.textContent = "詳細: " + e.name + " / " + e.message;
-      }
-    }
-
-    // 美しさについて質問された場合の回答
-    const BEAUTY_ANSWERS = [
-      "女王様、もちろんあなたでございます。",
-      "女王様、あなたは大変お美しい。しかし、白雪姫にはかないません。",
-      "鏡に映るあなたのお姿は、まことに美しいものでございます。",
-      "それは難しい質問でございます。少しお待ちください……。",
-      "女王様、白雪姫をご存じですか？あのかたこそ、この世で一番美しいお方です。",
-      "女王様、あなたの美しさは誰もが認めるところでございます。",
-      "ふふふ……。鏡は嘘をつくことができません。",
-      "女王様、真実をお聞きになりたいのでございますね？"
-    ];
-
-    // その他の質問に対する回答
-    const GENERAL_ANSWERS = [
-      "ほほほ……。面白い質問でございますね。",
-      "鏡に映るものは、すべて真実でございます。",
-      "女王様、もう一度お聞かせください。",
-      "私は魔法の鏡。何でも知っております。",
-      "ふむ……。それは興味深いことでございます。",
-      "女王様、あなたの願いを聞きましょう。",
-      "ほほほ……。この鏡には秘密がございます。",
-      "少し考えさせてくださいませ。"
-    ];
-
-    // この言葉が質問に含まれていたら「美しさ」の回答グループを使う
-    const BEAUTY_KEYWORDS = ['美しい', 'きれい', '誰'];
-
-    function chooseAnswer(userText) {
-      const answers = BEAUTY_KEYWORDS.some(word => userText.includes(word))
-        ? BEAUTY_ANSWERS
-        : GENERAL_ANSWERS;
-      return answers[Math.floor(Math.random() * answers.length)];
     }
 
     // 鏡の応答処理
     function respondToUser(userText) {
-      const answerText = chooseAnswer(userText);
-      witch.classList.add('active');
-      subtitle.textContent = answerText;
-      speak(answerText);
+        // 魔女の顔を浮かび上がらせる
+        witch.classList.add('active');
+
+        // 回答をこのページの中で選ぶ（PHP・サーバーは使わない）
+        currentAnswer = chooseAnswer(userText);
+
+        // 再生ボタンを表示
+        const speakButton = document.getElementById("speakButton");
+        speakButton.classList.remove("hidden");
+        speakButton.style.display = "inline-block";
+        speakButton.textContent = "🔊 こたえをいいますよ！";
     }
+
+    // ==================================================
+    // 回答の台詞（旧 api.php = SpeakToMirror2.php と同じ内容）
+    // ==================================================
+
+    // 美しさについて質問された場合の回答
+    const BEAUTY_ANSWERS = [
+        "女王様、それはもちろん、あなた様でございます。",
+        "女王様はたいへんお美しゅうございます。ですが、白雪姫にはかないません。",
+        "鏡に映るあなた様のお姿は、まことにお美しゅうございます。",
+        "それはむずかしいご質問でございますね。鏡にも、すぐにはお答えできません。",
+        "女王様は、白雪姫をご存じでしょうか。あの方こそ、この世でいちばん美しいお方でございます。",
+        "女王様のお美しさは、だれもが認めるところでございます。",
+        "ふふふ。鏡は、うそをつくことができないのでございます。",
+        "女王様、本当のことをお聞きになりたいのでございますね。"
+    ];
+
+    // その他の質問に対する回答
+    const GENERAL_ANSWERS = [
+        "ほほほ、おもしろいご質問でございますね。",
+        "鏡に映るものは、すべて本当のことでございます。",
+        "もう一度、ゆっくりお聞かせくださいませ。",
+        "わたくしは魔法の鏡。なんでも知っております。",
+        "ふむふむ、それはたいへん興味深いお話でございます。",
+        "あなた様のお願い、たしかにお聞きいたしました。",
+        "ほほほ、この鏡には、まだまだ秘密がございますよ。",
+        "少し考えさせてくださいませ。答えは、きっと見つかります。"
+    ];
+
+    // この言葉が質問に含まれていたら「美しさ」の回答グループを使う
+    const BEAUTY_KEYWORDS = ["美しい", "きれい", "誰"];
+
+    function chooseAnswer(userText) {
+        const answers = BEAUTY_KEYWORDS.some(word => userText.includes(word))
+            ? BEAUTY_ANSWERS
+            : GENERAL_ANSWERS;
+        return answers[Math.floor(Math.random() * answers.length)];
+    }
+
+    // ==================================================
+    // 鏡の声（日本語の声を選び、少しゆっくり落ち着いた調子で読む）
+    // ==================================================
+    const VOICE_RATE = 0.9;   // 話す速さ（1.0 が標準）
+    const VOICE_PITCH = 0.9;  // 声の高さ（1.0 が標準）
+    let jaVoice = null;
 
     // 日本語の声を探す（iPhone などでは声の一覧が後から読み込まれるため、変化したら取り直す）
-    let jaVoice = null;
     function pickJaVoice() {
-      if (!('speechSynthesis' in window)) return;
-      jaVoice = window.speechSynthesis.getVoices()
-        .find(v => v.lang && v.lang.replace('_', '-').startsWith('ja')) || jaVoice;
+        if (!("speechSynthesis" in window)) return;
+        jaVoice = window.speechSynthesis.getVoices()
+            .find(v => v.lang && v.lang.replace("_", "-").startsWith("ja")) || jaVoice;
     }
-    if ('speechSynthesis' in window) {
-      pickJaVoice();
-      window.speechSynthesis.addEventListener('voiceschanged', pickJaVoice);
-    }
-
-    // iPhone の Safari は、ボタン操作の直後に一度でも喋らせないと
-    // 後から（通信待ちのあとなど）speak() しても音が出ない。無音の発話で解錠しておく
-    function unlockSpeech() {
-      if (!('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const silent = new SpeechSynthesisUtterance(' ');
-      silent.volume = 0;
-      window.speechSynthesis.speak(silent);
+    if ("speechSynthesis" in window) {
+        pickJaVoice();
+        window.speechSynthesis.addEventListener("voiceschanged", pickJaVoice);
     }
 
-    // 音声合成（喋る機能）
-    function speak(text) {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-
-        const uttr = new SpeechSynthesisUtterance(text);
-        uttr.lang = 'ja-JP';
+    function applyMirrorVoice(utterance) {
+        utterance.lang = "ja-JP";
         if (!jaVoice) pickJaVoice();
-        if (jaVoice) uttr.voice = jaVoice;
-
-        // 低めのトーンで少しゆっくり（魔法の鏡らしさを演出）
-        uttr.pitch = 0.6;
-        uttr.rate = 0.85;
-
-        window.speechSynthesis.speak(uttr);
-      }
+        if (jaVoice) utterance.voice = jaVoice;
+        utterance.rate = VOICE_RATE;
+        utterance.pitch = VOICE_PITCH;
     }
+
+    // 音声合成    // 回答を読み上げる（喋る機能）
+    // 読み上げ中の発話。変数に持っておかないと、ブラウザが途中で捨ててしまい、
+    // 読み終わりの通知（onend）が来なくなることがある（iPhone / iPad で起きやすい）
+    let currentUtterance = null;
+    let speakTimer = 0;
+
+    // 読み上げが終わったら、質問ボタンを戻す（何度呼ばれても1回だけ動く）
+    function finishSpeaking(utterance) {
+        if (currentUtterance !== utterance) return;
+        currentUtterance = null;
+        clearTimeout(speakTimer);
+        currentAnswer = "";
+        lastMirrorTalkEnd = Date.now();
+        showTalkButton();
+        subtitle.textContent = "ボタンを押して話しかけてください";
+        witch.classList.remove("active");
+        // 答え終わったら背景を白にする
+        document.body.classList.add("answered");
+    }
+
+    function readAnswer() {
+        if (!currentAnswer) return;
+        // 顔判定のあいさつ中なら止める
+        stopMirrorTalk();
+        // 音声認識が残っていたら止める
+        finishListening();
+
+        document.getElementById("speakButton").classList.add("hidden");
+
+        const utterance = new SpeechSynthesisUtterance(currentAnswer);
+        applyMirrorVoice(utterance);
+        utterance.onend = () => finishSpeaking(utterance);
+        utterance.onerror = (event) => {
+            console.log("音声エラー:", event.error);
+            finishSpeaking(utterance);
+        };
+        currentUtterance = utterance;
+
+        // 読み終わりの通知が来なくても、読み終わるころには質問ボタンを戻す（1文字0.35秒＋5秒）
+        clearTimeout(speakTimer);
+        speakTimer = setTimeout(() => finishSpeaking(utterance), currentAnswer.length * 350 + 5000);
+
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+    }
+
+    // ==================================================
+    // 顔判定（MediaPipe Face Landmarker）
+    // カメラ映像はこの端末の中だけで処理し、どこにも送らない。
+    // ネットから取ってくるのは判定用のプログラムとモデルのファイルだけ。
+    // ==================================================
+    const MEDIAPIPE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
+    const FACE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+    // 調整用の値
+    const CHECK_INTERVAL_MS = 200;    // 何ミリ秒ごとに顔を判定するか（大きくすると軽くなる）
+    const ARRIVE_MS = 1000;           // この時間、顔が見え続けたら「鏡の前に来た」
+    const LEAVE_MS = 3000;            // この時間、顔が見えなければ「いなくなった」
+    const SMILE_THRESHOLD = 0.6;      // 笑顔とみなす度合い（0〜1、小さくすると反応しやすい）
+    const SMILE_HOLD_MS = 600;        // この時間、笑顔が続いたら反応する
+    const SMILE_COOLDOWN_MS = 15000;  // 笑顔に反応してから、次に反応するまでの間隔
+    const QUIET_AFTER_TALK_MS = 2000; // 鏡が話し終えてから、次に話しかけるまでの間隔
+
+    const greetings = [
+        "おや、どなたかいらっしゃいましたね。わたくしは魔法の鏡。なんでも聞いてくださいませ。",
+        "ようこそいらっしゃいました。ボタンを押して、鏡に話しかけてくださいませ。",
+        "こんにちは。まあ、かわいらしいお客様でございますこと。",
+        "ほほほ、鏡に映っているのは、どなたでございましょう。"
+    ];
+    const smileReplies = [
+        "まあ、すてきな笑顔でございますこと。",
+        "ほほほ、その笑顔、鏡がまぶしくなるほどでございます。",
+        "にっこり笑顔は、いちばんの魔法でございますね。",
+        "よい笑顔でございますね。鏡まで、うれしくなってまいりました。"
+    ];
+
+    let faceLandmarker = null;
+    let faceLoopRunning = false;
+    let lastCheck = 0;
+    let personPresent = false;  // 鏡の前に人がいるか
+    let faceSeenSince = 0;      // 顔が見え始めた時刻（0 = 見えていない）
+    let faceLostSince = 0;      // 顔が見えなくなった時刻（0 = 見えている）
+    let smileSince = 0;         // 笑顔が始まった時刻（0 = 笑顔でない）
+    let lastSmileReply = 0;
+    let lastMirrorTalkEnd = 0;
+
+    let mirrorTalking = false;   // 顔判定によるあいさつを読み上げ中
+    let mirrorUtterance = null;
+
+    function pickRandom(list) {
+        return list[Math.floor(Math.random() * list.length)];
+    }
+
+    // 質問の受付・回答・読み上げの最中は、顔判定で話しかけない
+    function isMirrorBusy() {
+        return mirrorTalking || waitingResponse || isListening || allowListening
+            || !!currentAnswer || window.speechSynthesis.speaking;
+    }
+
+    // 鏡が自分から話す（あいさつ・笑顔への反応）
+    function mirrorSay(text) {
+        if (!window.speechSynthesis) return;
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        applyMirrorVoice(utterance);
+
+        mirrorUtterance = utterance;
+        mirrorTalking = true;
+        witch.classList.add("active");
+        subtitle.textContent = text;
+
+        const finish = () => {
+            // 途中で質問や回答の読み上げに切り替わっていたら何もしない
+            if (mirrorUtterance !== utterance) return;
+            mirrorUtterance = null;
+            mirrorTalking = false;
+            lastMirrorTalkEnd = Date.now();
+            witch.classList.remove("active");
+            subtitle.textContent = "ボタンを押して話しかけてください";
+        };
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        // ブラウザによっては終了が通知されないことがあるので、念のため時間で区切る
+        setTimeout(finish, 15000);
+
+        window.speechSynthesis.speak(utterance);
+    }
+
+    // 鏡のあいさつを途中で止める
+    function stopMirrorTalk() {
+        if (!mirrorTalking) return;
+        mirrorUtterance = null;
+        mirrorTalking = false;
+        lastMirrorTalkEnd = Date.now();
+        witch.classList.remove("active");
+        window.speechSynthesis.cancel();
+    }
+
+    // 「鏡をおこす」ボタン：カメラ・音声・顔判定を始める
+    async function wakeMirror() {
+        document.getElementById("startButton").classList.add("hidden");
+        subtitle.textContent = "鏡が目をさましています……";
+
+        // ボタン操作の中で一度音声を鳴らし、以後の自動読み上げをブラウザに許可させる
+        if (window.speechSynthesis) {
+            const unlock = new SpeechSynthesisUtterance(" ");
+            unlock.volume = 0;
+            window.speechSynthesis.speak(unlock);
+        }
+
+        const cameraOk = await startCamera();
+        // 鏡に映像と光沢を出す（それまでは真っ暗）
+        document.getElementById("mirror").classList.add("awake");
+
+        // 質問ボタンは顔判定の準備を待たずに使えるようにする
+        document.getElementById("talkButton").classList.remove("hidden");
+        subtitle.textContent = SpeechRecognition
+            ? "ボタンを押して話しかけてください"
+            : "お使いのブラウザは音声認識に対応していません。（Google Chrome推奨）";
+
+        if (!cameraOk) return;
+
+        try {
+            faceLandmarker = await loadFaceLandmarker();
+            faceLoopRunning = true;
+            requestAnimationFrame(faceLoop);
+        } catch (error) {
+            // 顔判定が使えなくても、質問と回答はそのまま使える
+            console.warn("顔判定を開始できませんでした:", error);
+        }
+    }
+
+    async function loadFaceLandmarker() {
+        const { FaceLandmarker, FilesetResolver } = await import(`${MEDIAPIPE_URL}/vision_bundle.mjs`);
+        const vision = await FilesetResolver.forVisionTasks(`${MEDIAPIPE_URL}/wasm`);
+
+        const options = (delegate) => ({
+            baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: delegate },
+            runningMode: "VIDEO",
+            numFaces: 1,
+            outputFaceBlendshapes: true   // 笑顔などの表情の数値を出す
+        });
+
+        try {
+            return await FaceLandmarker.createFromOptions(vision, options("GPU"));
+        } catch (error) {
+            console.warn("GPUで顔判定を開始できないため、CPUで実行します:", error);
+            return await FaceLandmarker.createFromOptions(vision, options("CPU"));
+        }
+    }
+
+    function faceLoop(now) {
+        if (!faceLoopRunning) return;
+        requestAnimationFrame(faceLoop);
+
+        // 毎フレームではなく、一定間隔ごとに判定する
+        if (now - lastCheck < CHECK_INTERVAL_MS) return;
+        lastCheck = now;
+        if (document.hidden || camera.readyState < 2) return;
+
+        let result;
+        try {
+            result = faceLandmarker.detectForVideo(camera, now);
+        } catch (error) {
+            console.warn("顔判定エラー:", error);
+            return;
+        }
+
+        const t = Date.now();
+        const hasFace = result.faceLandmarks.length > 0;
+        updatePresence(hasFace, t);
+
+        if (hasFace && personPresent) {
+            checkSmile(result, t);
+        } else {
+            smileSince = 0;
+        }
+    }
+
+    // 鏡の前に来た・いなくなったの判定
+    function updatePresence(hasFace, t) {
+        if (hasFace) {
+            faceLostSince = 0;
+            if (!faceSeenSince) faceSeenSince = t;
+
+            if (!personPresent && t - faceSeenSince >= ARRIVE_MS) {
+                personPresent = true;
+                onPersonArrive();
+            }
+        } else {
+            faceSeenSince = 0;
+            if (personPresent) {
+                if (!faceLostSince) faceLostSince = t;
+                if (t - faceLostSince >= LEAVE_MS) {
+                    personPresent = false;
+                    faceLostSince = 0;
+                }
+            }
+        }
+    }
+
+    // 鏡の前に来たときのあいさつ
+    function onPersonArrive() {
+        if (isMirrorBusy()) return;
+        mirrorSay(pickRandom(greetings));
+    }
+
+    // 笑顔の判定と反応
+    function checkSmile(result, t) {
+        const blendshapes = result.faceBlendshapes[0];
+        if (!blendshapes) return;
+
+        let left = 0;
+        let right = 0;
+        for (const category of blendshapes.categories) {
+            if (category.categoryName === "mouthSmileLeft") left = category.score;
+            if (category.categoryName === "mouthSmileRight") right = category.score;
+        }
+        const smile = (left + right) / 2;
+
+        if (smile < SMILE_THRESHOLD) {
+            smileSince = 0;
+            return;
+        }
+        if (!smileSince) smileSince = t;
+
+        if (t - smileSince < SMILE_HOLD_MS) return;
+        if (isMirrorBusy()) return;
+        if (t - lastSmileReply < SMILE_COOLDOWN_MS) return;
+        if (t - lastMirrorTalkEnd < QUIET_AFTER_TALK_MS) return;
+
+        lastSmileReply = t;
+        smileSince = 0;
+        mirrorSay(pickRandom(smileReplies));
+    }
+
+    window.addEventListener("pagehide", () => {
+        faceLoopRunning = false;
+        finishListening();
+    });
   </script>
-</body>
-</html>
+
+
+</body></html>
